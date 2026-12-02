@@ -84,9 +84,9 @@ const [rangeLow, rangeHigh] = [projected, onTargetLine].sort((a, b) => a - b);
 const nextMondayLabel = new Date(nextMonday).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', timeZone: 'UTC' });
 
 // Time progress based on latest measurement date
-const progressPercent = Math.round(((lastTime - targetStart) / (targetEnd - targetStart)) * 100);
 const weeksFinished = Math.floor((lastTime - targetStart) / week);
 const totalWeeks = Math.ceil((targetEnd - targetStart) / week);
+const progressPercent = Math.round((weeksFinished / totalWeeks) * 100);
 
 const fullDate = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
 const goalDateLabel = goalTime !== null ? fullDate(goalTime) : '—';
