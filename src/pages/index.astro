@@ -19,30 +19,21 @@ const goalWeight: number = goal.weight;
 const firstTime = time(points[0].date);
 const lastTime = time(points[points.length - 1].date);
 
-// Trend: least-squares fit over the last 6 weeks of measurements, using actual timestamps
-// so irregular intervals are weighted correctly
-const trendWindow = 6 * week;
-const trendStart = Math.max(firstTime, lastTime - trendWindow);
-const recent = points.filter(p => time(p.date) >= trendStart);
-const meanT = recent.reduce((s, p) => s + time(p.date), 0) / recent.length;
-const meanW = recent.reduce((s, p) => s + p.weight, 0) / recent.length;
-const varT = recent.reduce((s, p) => s + (time(p.date) - meanT) ** 2, 0);
-const slope = varT > 0 ? recent.reduce((s, p) => s + (time(p.date) - meanT) * (p.weight - meanW), 0) / varT : 0;
-const trendAt = (t: number) => meanW + slope * (t - meanT);
-const avgPerWeek = -slope * week;
-
-const goalTime = slope < 0 ? meanT + (goalWeight - meanW) / slope : null;
+// Target: a fixed-rate line starting at the last measurement
+const targetPerWeek = 0.5;
+const lastWeight = points[points.length - 1].weight;
+const goalTime = lastWeight > goalWeight ? lastTime + (lastWeight - goalWeight) / targetPerWeek * week : null;
 const endTime = Math.max(lastTime, goalTime ?? lastTime);
-const trendLine: Entry[] = [trendStart, endTime].map(t => ({ date: new Date(t).toISOString(), weight: trendAt(t) }));
-const goalOnChart = goalTime !== null && goalTime >= trendStart;
+const targetAt = (t: number) => lastWeight - targetPerWeek * (t - lastTime) / week;
+const targetLine: Entry[] = [lastTime, endTime].map(t => ({ date: new Date(t).toISOString(), weight: targetAt(t) }));
 
 // Chart geometry
 const width = 900;
 const height = 600;
 const margin = { top: 12, right: 24, bottom: 40, left: 40 };
 
-const times = [...points, ...trendLine].map(e => time(e.date));
-const weights = [...points, ...trendLine].map(e => e.weight);
+const times = [...points, ...targetLine].map(e => time(e.date));
+const weights = [...points, ...targetLine].map(e => e.weight);
 const tMin = Math.min(...times);
 const tMax = Math.max(...times);
 const kgMin = Math.floor(Math.min(...weights)) - 1;
@@ -74,10 +65,10 @@ for (let t = firstDay.getTime() + ((8 - firstDay.getUTCDay()) % 7) * day; t <= t
 
 const monthLabel = (t: number) => new Date(t).toLocaleDateString('en', { month: 'short', timeZone: 'UTC' });
 
-// Next week target: trend line value at the upcoming Monday after the last measurement
+// Next week target: target line value at the upcoming Monday after the last measurement
 const daysToMonday = (8 - new Date(lastTime).getUTCDay()) % 7 || 7;
 const nextMonday = lastTime + daysToMonday * day;
-const nextWeekTarget = trendAt(nextMonday);
+const nextWeekTarget = targetAt(nextMonday);
 
 // Time progress in days, from first measurement to the projected goal (or last measurement, if later)
 const daysElapsed = (lastTime - firstTime) / day;
@@ -86,7 +77,6 @@ const progressPercent = totalDays > 0 ? Math.round((daysElapsed / totalDays) * 1
 
 const fullDate = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
 const goalDateLabel = goalTime !== null ? fullDate(goalTime) : '—';
-const lastWeight = points[points.length - 1].weight;
 ---
 
 <Layout title="Tracking">
@@ -99,10 +89,6 @@ const lastWeight = points[points.length - 1].weight;
 			<div class="stat">
 				<span class="stat-label">Next week target</span>
 				<span class="stat-value">{nextWeekTarget.toFixed(1)}<small>kg</small></span>
-			</div>
-			<div class="stat">
-				<span class="stat-label">Average rate</span>
-				<span class="stat-value">{avgPerWeek.toFixed(2)}<small>kg/wk</small></span>
 			</div>
 			<div class="stat">
 				<span class="stat-label">Time elapsed</span>
@@ -132,11 +118,11 @@ const lastWeight = points[points.length - 1].weight;
 
 			<line class="goal" x1={margin.left} x2={width - margin.right} y1={y(goalWeight)} y2={y(goalWeight)}/>
 
-			<polyline class="trend" points={polyline(trendLine)}/>
+			<polyline class="target" points={polyline(targetLine)}/>
 			<polyline class="actual" points={polyline(points)}/>
 
-			{goalOnChart && (
-				<circle class="goal-dot" cx={x(goalTime!)} cy={y(goalWeight)} r="5">
+			{goalTime !== null && (
+				<circle class="goal-dot" cx={x(goalTime)} cy={y(goalWeight)} r="5">
 					<title>{goalDateLabel}</title>
 				</circle>
 			)}
@@ -151,7 +137,7 @@ const lastWeight = points[points.length - 1].weight;
 		<figcaption>
 			<span class="key goal-key">Goal</span>
 			<span class="key actual-key">Data</span>
-			<span class="key trend-key">Trend</span>
+			<span class="key target-key">Target</span>
 		</figcaption>
 	</figure>
 </Layout>
@@ -168,7 +154,7 @@ const lastWeight = points[points.length - 1].weight;
 
 	.stats {
 		display: grid;
-		grid-template-columns: repeat(5, auto);
+		grid-template-columns: repeat(4, auto);
 		justify-content: space-between;
 		margin-bottom: 1.5em;
 	}
@@ -237,9 +223,9 @@ const lastWeight = points[points.length - 1].weight;
 		font-size: 13px;
 	}
 
-	.trend {
+	.target {
 		fill: none;
-		stroke: var(--trend);
+		stroke: var(--target);
 		stroke-width: 2;
 		stroke-dasharray: 2 5;
 		stroke-linecap: round;
@@ -247,7 +233,7 @@ const lastWeight = points[points.length - 1].weight;
 
 	.goal-dot {
 		fill: var(--surface);
-		stroke: var(--trend);
+		stroke: var(--target);
 		stroke-width: 2;
 	}
 
@@ -280,8 +266,8 @@ const lastWeight = points[points.length - 1].weight;
 		vertical-align: middle;
 	}
 
-	.trend-key::before {
-		background: var(--trend);
+	.target-key::before {
+		background: var(--target);
 	}
 
 	.goal-key::before {
