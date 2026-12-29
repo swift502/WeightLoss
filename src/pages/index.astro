@@ -1,7 +1,7 @@
 ---
 import Layout from '../layouts/Default.astro';
 import measured from '../data/data.yml';
-import goal from '../data/goal.yml';
+import range from '../data/range.yml';
 
 interface Entry {
 	date: string;
@@ -14,9 +14,9 @@ const day = 24 * 60 * 60 * 1000;
 const week = 7 * day;
 
 const points: Entry[] = [...measured].sort((a, b) => time(a.date) - time(b.date));
-const goalWeight: number = goal.weight;
+const startWeight: number = range.start;
+const goalWeight: number = range.end;
 
-const firstTime = time(points[0].date);
 const lastTime = time(points[points.length - 1].date);
 
 // Target: a fixed-rate line starting at the last measurement
@@ -70,10 +70,9 @@ const daysToMonday = (8 - new Date(lastTime).getUTCDay()) % 7 || 7;
 const nextMonday = lastTime + daysToMonday * day;
 const nextWeekTarget = targetAt(nextMonday);
 
-// Time progress in days, from first measurement to the projected goal (or last measurement, if later)
-const daysElapsed = (lastTime - firstTime) / day;
-const totalDays = (endTime - firstTime) / day;
-const progressPercent = totalDays > 0 ? Math.round((daysElapsed / totalDays) * 100) : 100;
+// Share of the way from the start weight to the goal weight covered by the last measurement
+const completion = (startWeight - lastWeight) / (startWeight - goalWeight);
+const progressPercent = Math.round(Math.min(Math.max(completion, 0), 1) * 100);
 
 const fullDate = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
 const goalDateLabel = goalTime !== null ? fullDate(goalTime) : '—';
@@ -91,7 +90,7 @@ const goalDateLabel = goalTime !== null ? fullDate(goalTime) : '—';
 				<span class="stat-value">{nextWeekTarget.toFixed(1)}<small>kg</small></span>
 			</div>
 			<div class="stat">
-				<span class="stat-label">Time elapsed</span>
+				<span class="stat-label">Complete</span>
 				<span class="stat-value">{progressPercent}<small>%</small></span>
 			</div>
 			<div class="stat">
